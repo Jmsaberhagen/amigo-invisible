@@ -30,6 +30,16 @@ textarea{min-height:100px;resize:vertical}
 .chico{font-size:.82rem;opacity:.75;margin-top:10px}
 .fila{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;border-bottom:1px solid #ffffff1f;text-align:left}
 .fila .btn{padding:8px 14px;font-size:.85rem}
+.grilla{position:relative;width:min(100%,320px);aspect-ratio:1;margin:12px auto;cursor:pointer;background:var(--crema);border-radius:8px;overflow:hidden}
+.capa{position:absolute;inset:0;display:grid;grid-template-columns:repeat(var(--n),1fr);grid-template-rows:repeat(var(--n),1fr)}
+.capa span{display:flex;align-items:center;justify-content:center;color:#1d1503;font-weight:600;border:1px solid #0002;min-width:0}
+.mascara{transition:transform .5s}
+.mascara span{background:#14110d;border-color:#d9b56555}
+.mascara span.hueco{background:transparent;border:2px solid var(--oro)}
+.pista{border-top:1px solid #ffffff1f;padding:14px 0}
+.emo{font-size:2rem;line-height:1.5;overflow-wrap:anywhere}
+select{width:100%;font:1rem Inter,sans-serif;background:var(--crema);color:#222;border:0;border-radius:12px;padding:12px;margin-bottom:12px}
+.sec{background:transparent;color:var(--crema);border:1px solid var(--oro);padding:9px 16px;font-size:.85rem;margin:4px}
 .hide{display:none}
 #fx{position:fixed;inset:0;pointer-events:none;width:100%;height:100%}
 </style>
@@ -119,6 +129,81 @@ function resultado(s,recien){
       el('p',{className:'deseos',textContent:s.amigo.deseos||'Todavía no la cargó. Volvé a entrar más tarde con tu mismo link.'}),
       el('p',{},el('button',{textContent:'Actualizar',style:'margin-top:14px',onclick:inicio}))),
     el('div',{className:'card'},el('h2',{textContent:'Mi lista de deseos'}),el('p',{className:'chico',textContent:'La ve solamente quien te regala.',style:'margin:0 0 12px'}),t,g,ok));
+  extras(s);
+}
+
+
+// ---- rejilla de Cárdano giratoria ----
+const azar=n=>Math.random()*n|0;
+const girar=(i,n)=>(i%n)*n+(n-1-Math.floor(i/n));
+const limpiar=t=>t.toUpperCase().replace(/Ñ/g,'\u0001').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\u0001/g,'Ñ').replace(/[^A-ZÑ0-9?!¡¿]+/g,' ').trim().replace(/ /g,'·');
+function cifrar(msg){
+  const n=msg.length<=36?6:8, huecos=[];
+  for(let r=0;r<n/2;r++)for(let c=0;c<n/2;c++){let i=r*n+c;for(let k=azar(4);k>0;k--)i=girar(i,n);huecos.push(i)}
+  let texto=msg.length<n*n?msg+'·':msg;
+  while(texto.length<n*n) texto+='AEIOUSRNLTCDMP'[azar(14)];
+  const g=[];let h=huecos,j=0;
+  for(let v=0;v<4;v++){[...h].sort((a,b)=>a-b).forEach(i=>g[i]=texto[j++]);h=h.map(i=>girar(i,n))}
+  return {n,letras:g.join(''),huecos};
+}
+function rejilla({n,letras,huecos}){
+  let t=0,puesta=false;
+  const base=el('div',{className:'capa'},...[...letras].map(l=>el('span',{textContent:l}))),
+    m=el('div',{className:'capa mascara hide'},...[...letras].map((_,i)=>el('span',{className:huecos.includes(i)?'hueco':''}))),
+    caja=el('div',{className:'grilla'},base,m), pos=el('p',{className:'chico',textContent:'Apoyá la rejilla para empezar a leer.'});
+  caja.style.setProperty('--n',n);
+  const ver=()=>{m.classList.toggle('hide',!puesta);m.style.transform=`rotate(${t*90}deg)`;
+    pos.textContent=puesta?`Posición ${t%4+1} de 4 · tocá para girar. Leé los huecos renglón por renglón y anotá. El · es un espacio.`:'Apoyá la rejilla para empezar a leer.';
+    b.textContent=puesta?'Sacar rejilla':'Apoyar rejilla'};
+  const b=el('button',{className:'sec',textContent:'Apoyar rejilla',onclick:()=>{puesta=!puesta;t=0;ver()}});
+  caja.onclick=()=>{if(puesta){t++;ver()}else{puesta=true;ver()}};
+  return el('div',{},caja,b,pos);
+}
+
+// ---- pistas, sospecha y revelación ----
+const verPista=x=>x.tipo==='rejilla'?rejilla(x.contenido):el('p',{className:x.tipo==='emoji'?'emo':'deseos',textContent:x.contenido.t});
+
+function formPista(s,x){
+  const caja=el('div',{className:'card'},el('h2',{textContent:`Pista para ${s.amigo.nombre}`}));
+  if(x.revelacion) return null;
+  if(x.enviada_hoy){caja.append(el('p',{textContent:'✅ Ya mandaste la de hoy. Mañana podés mandar otra.'}),el('p',{className:'chico',textContent:`Pistas enviadas: ${x.enviadas}`}));return caja}
+  const tipo=el('select',{},...[['texto','✍️ Mensaje'],['emoji','🧩 Adivinanza con emojis'],['rejilla','🔳 Rejilla de Cárdano']].map(([value,textContent])=>el('option',{value,textContent}))),
+    t=el('textarea',{maxLength:300}),previa=el('div'),ok=el('p',{className:'chico'});
+  const ajustar=()=>{const r=tipo.value==='rejilla';t.maxLength=r?64:300;t.value=t.value.slice(0,t.maxLength);previa.replaceChildren();ok.textContent='';
+    t.placeholder=r?'Mensaje corto, hasta 64 caracteres':tipo.value==='emoji'?'Ej: 🚲 🌳 ☕':'Escribí tu pista sin delatarte…'};
+  tipo.onchange=ajustar;ajustar();
+  t.oninput=()=>previa.replaceChildren();
+  const preparar=el('button',{textContent:'Revisar pista',onclick:()=>{
+    const r=tipo.value==='rejilla',valor=r?limpiar(t.value):t.value.trim();
+    if(!valor){ok.textContent='Escribí algo primero.';return}
+    ok.textContent='';
+    const pista={tipo:tipo.value,contenido:r?cifrar(valor):{t:valor}};
+    const enviar=el('button',{textContent:'Enviar pista',style:'margin-top:12px',onclick:async()=>{
+      enviar.disabled=true;
+      try{const res=await rpc('ai_pista',{p_codigo:codigo,p_tipo:pista.tipo,p_contenido:pista.contenido});
+        if(res==='error'){ok.textContent='No se pudo enviar.';enviar.disabled=false}else inicio();
+      }catch(e){ok.textContent='Sin conexión, probá de nuevo.';enviar.disabled=false}
+    }});
+    previa.replaceChildren(el('p',{className:'chico',textContent:'Así la va a ver (una vez enviada no se puede cambiar):'}),verPista(pista),enviar);
+  }});
+  caja.append(el('p',{className:'chico',textContent:'Una por día. No sale tu nombre.',style:'margin:0 0 12px'}),tipo,t,preparar,previa,ok);
+  return caja;
+}
+
+async function extras(s){
+  const zona=el('div');app.append(zona);
+  let x;try{x=await rpc('ai_extra',{p_codigo:codigo})}catch(e){zona.append(el('p',{textContent:'No pudimos cargar las pistas. Tocá Actualizar.'}));return}
+  if(x.revelacion) zona.append(el('div',{className:'card'},el('h2',{textContent:'🎄 ¡La revelación!'}),
+    ...x.revelacion.map(r=>el('p',{style:'padding:6px 0',textContent:`${r.de} → ${r.para}${r.acerto?' · 🕵️ ¡lo adivinó!':''}`}))));
+  zona.append(el('div',{className:'card'},el('h2',{textContent:`Pistas de tu amigo invisible (${x.recibidas.length})`}),
+    ...(x.recibidas.length?x.recibidas.map(p=>el('div',{className:'pista'},el('p',{className:'chico',textContent:p.dia,style:'margin:0 0 6px'}),verPista(p))):[el('p',{textContent:'Todavía no llegó ninguna. Pasá cada noche a mirar 👀'})])));
+  const f=formPista(s,x);if(f)zona.append(f);
+  if(!x.revelacion){
+    const sel=el('select',{},el('option',{value:'',textContent:'¿Quién creés que es?'}),...s.otros.map(n=>el('option',{value:n,textContent:n}))),ok=el('p',{className:'chico'});
+    sel.value=x.sospecha||'';
+    sel.onchange=async()=>{if(!sel.value)return;try{ok.textContent=await rpc('ai_sospecha',{p_codigo:codigo,p_nombre:sel.value})?'✅ Anotado. Lo podés cambiar hasta el 24.':'No se pudo guardar.'}catch(e){ok.textContent='Sin conexión.'}};
+    zona.append(el('div',{className:'card'},el('h2',{textContent:'🕵️ Mi sospecha'}),el('p',{className:'chico',textContent:'¿Quién te regala a vos?',style:'margin:0 0 12px'}),sel,ok));
+  }
 }
 
 async function panel(admin){
