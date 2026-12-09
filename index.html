@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Amigo Invisible · Navidad 2026</title>
+<meta property="og:title" content="🎁 Amigo Invisible · Navidad 2026">
+<meta property="og:description" content="Girá la ruleta y descubrí a quién le regalás">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--verde:#0c2b22;--oro:#d9b565;--crema:#f6efdf;--rojo:#8e1f2b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;color:var(--crema);min-height:100vh;background:radial-gradient(circle at 50% 0,#17493a,var(--verde) 60%,#071a15);padding:28px 16px 40px;text-align:center}
+main{max-width:440px;margin:auto;position:relative;z-index:1}
+h1,h2{font-family:"Playfair Display",serif}
+h1{font-size:2.2rem;color:var(--oro);line-height:1.15}
+.sub{opacity:.8;margin:6px 0 20px;font-size:.92rem}
+h2{margin:8px 0 12px;font-size:1.4rem}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(217,181,101,.35);border-radius:18px;padding:20px;margin-top:18px}
+.ruleta{position:relative;width:min(100%,380px);margin:auto}
+canvas#w{width:100%;display:block;filter:drop-shadow(0 12px 24px #0008)}
+.flecha{position:absolute;top:-6px;left:50%;transform:translateX(-50%);border-left:16px solid transparent;border-right:16px solid transparent;border-top:30px solid var(--crema);filter:drop-shadow(0 3px 3px #0008);z-index:2}
+button,.btn{font:600 1rem Inter,sans-serif;background:var(--oro);color:#1d1503;border:0;border-radius:999px;padding:14px 30px;cursor:pointer;text-decoration:none;display:inline-block}
+button:disabled{opacity:.5;cursor:default}
+input,textarea{width:100%;font:1rem Inter,sans-serif;background:var(--crema);color:#222;border:0;border-radius:12px;padding:12px;margin-bottom:12px}
+textarea{min-height:100px;resize:vertical}
+.nombre{font:800 2.6rem "Playfair Display",serif;color:var(--oro);margin:6px 0 12px}
+.deseos{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.chico{font-size:.82rem;opacity:.75;margin-top:10px}
+.fila{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;border-bottom:1px solid #ffffff1f;text-align:left}
+.fila .btn{padding:8px 14px;font-size:.85rem}
+.hide{display:none}
+#fx{position:fixed;inset:0;pointer-events:none;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<main>
+  <h1>Amigo Invisible</h1>
+  <p class="sub" id="cuenta"></p>
+  <div id="app"><p>Cargando…</p></div>
+</main>
+<script>
+const URL_SB="https://haaofyqicfurrcdzivta.supabase.co", KEY="sb_publishable_jug6Tq0u5i5ODteZ-kigsg_2z3lVSgA";
+const app=document.getElementById('app'), q=new URLSearchParams(location.search);
+let codigo=q.get('c');
+
+async function rpc(fn,body){
+  const r=await fetch(`${URL_SB}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+function el(tag,props={},...hijos){const e=Object.assign(document.createElement(tag),props);e.append(...hijos);return e}
+const errorRed=()=>app.replaceChildren(el('div',{className:'card'},el('p',{textContent:'No pudimos conectar. Revisá tu internet.'}),el('p',{},el('button',{textContent:'Reintentar',style:'margin-top:14px',onclick:()=>location.reload()}))));
+
+(function cuenta(){
+  const d=Math.round((new Date(2026,11,25)-new Date().setHours(0,0,0,0))/864e5);
+  document.getElementById('cuenta').textContent='Intercambio: 25 de diciembre'+(d>1?` · faltan ${d} días`:d===1?' · ¡es mañana!':d===0?' · ¡es hoy! 🎄':'');
+})();
+
+function pedirCodigo(msg){
+  const i=el('input',{placeholder:'Tu código',autocapitalize:'off'});
+  app.replaceChildren(el('div',{className:'card'},el('h2',{textContent:'Ingresá tu código'}),el('p',{className:'chico',textContent:msg||'Está al final del link que te mandaron.',style:'margin:0 0 12px'}),i,
+    el('button',{textContent:'Entrar',onclick:()=>{codigo=i.value.trim();if(codigo)inicio()}})));
+}
+
+async function inicio(){
+  if(!codigo) return pedirCodigo();
+  try{
+    const s=await rpc('ai_estado',{p_codigo:codigo});
+    if(!s) return pedirCodigo('Ese código no existe. Probá de nuevo.');
+    s.amigo?resultado(s):ruleta(s);
+  }catch(e){errorRed()}
+}
+
+function dibujar(cv,nombres,rot){
+  const c=cv.getContext('2d'),R=cv.width/2,a=2*Math.PI/nombres.length,col=['#8e1f2b','#f6efdf','#1f6b52','#d9b565','#5d1520','#e8dcc0'];
+  c.clearRect(0,0,cv.width,cv.width);
+  nombres.forEach((n,i)=>{
+    c.beginPath();c.moveTo(R,R);c.arc(R,R,R-18,rot+i*a,rot+(i+1)*a);c.fillStyle=col[i%col.length];c.fill();
+    c.save();c.translate(R,R);c.rotate(rot+(i+.5)*a);c.fillStyle=[1,3,5].includes(i%6)?'#1d1503':'#fff';
+    c.font='600 40px Inter,sans-serif';c.textAlign='right';c.textBaseline='middle';c.fillText(n,R-50,0);c.restore();
+  });
+  c.lineWidth=18;c.strokeStyle='#d9b565';c.beginPath();c.arc(R,R,R-10,0,7);c.stroke();
+  for(let i=0;i<24;i++){c.beginPath();c.arc(R+(R-10)*Math.cos(i*Math.PI/12),R+(R-10)*Math.sin(i*Math.PI/12),5,0,7);c.fillStyle='#fff8e0';c.fill()}
+  c.beginPath();c.arc(R,R,62,0,7);c.fillStyle='#d9b565';c.fill();c.font='60px serif';c.textAlign='center';c.textBaseline='middle';c.fillText('🎁',R,R+4);
+}
+
+function ruleta(s){
+  const cv=el('canvas',{id:'w',width:760,height:760}),b=el('button',{textContent:'Girar la ruleta',style:'margin-top:20px'});
+  app.replaceChildren(el('h2',{textContent:`¡Hola, ${s.nombre}!`}),el('p',{className:'sub',textContent:'Tenés un solo giro. Que nadie mire tu pantalla 🤫'}),
+    el('div',{className:'ruleta'},el('div',{className:'flecha'}),cv),b);
+  dibujar(cv,s.otros,-Math.PI/2);
+  b.onclick=async()=>{
+    b.disabled=true;
+    let r;try{r=await rpc('ai_girar',{p_codigo:codigo})}catch(e){return errorRed()}
+    const a=2*Math.PI/s.otros.length,i=s.otros.indexOf(r.amigo.nombre),desde=-Math.PI/2,
+      hasta=-Math.PI/2-(i+.5+(Math.random()-.5)*.6)*a+14*Math.PI,t0=performance.now(),T=6000;
+    (function paso(t){
+      const p=Math.min(1,Math.max(0,(t-t0)/T));
+      dibujar(cv,s.otros,desde+(hasta-desde)*(1-Math.pow(1-p,4)));
+      if(p<1) requestAnimationFrame(paso); else setTimeout(()=>{resultado(r,true);confeti()},900);
+    })(t0);
+  };
+}
+
+function resultado(s,recien){
+  const t=el('textarea',{maxLength:600,value:s.mis_deseos,placeholder:'Ej: un libro, medias divertidas, talle M…'}),
+    ok=el('p',{className:'chico'}),
+    g=el('button',{textContent:'Guardar mi lista',onclick:async()=>{
+      g.disabled=true;
+      try{ok.textContent=await rpc('ai_deseos',{p_codigo:codigo,p_texto:t.value})?'✅ ¡Guardada!':'No se pudo guardar.'}catch(e){ok.textContent='Sin conexión, probá de nuevo.'}
+      g.disabled=false;
+    }});
+  app.replaceChildren(
+    el('div',{className:'card'},el('p',{textContent:`${s.nombre}, ${recien?'te tocó regalarle a':'tu amigo invisible es'}`}),el('div',{className:'nombre',textContent:s.amigo.nombre}),
+      el('p',{className:'chico',textContent:'Su lista de deseos:'}),
+      el('p',{className:'deseos',textContent:s.amigo.deseos||'Todavía no la cargó. Volvé a entrar más tarde con tu mismo link.'}),
+      el('p',{},el('button',{textContent:'Actualizar',style:'margin-top:14px',onclick:inicio}))),
+    el('div',{className:'card'},el('h2',{textContent:'Mi lista de deseos'}),el('p',{className:'chico',textContent:'La ve solamente quien te regala.',style:'margin:0 0 12px'}),t,g,ok));
+}
+
+async function panel(admin){
+  try{
+    const l=await rpc('ai_panel',{p_admin:admin});
+    if(!l) return app.replaceChildren(el('p',{textContent:'Código de organizador inválido.'}));
+    const base=location.origin+location.pathname;
+    app.replaceChildren(el('div',{className:'card'},el('h2',{textContent:'Panel del organizador'}),
+      ...l.map(p=>{
+        const link=`${base}?c=${p.codigo}`,msg=`🎄 ¡Hola ${p.nombre}! Este es tu link personal para el Amigo Invisible. No lo compartas: ${link}`;
+        return el('div',{className:'fila'},
+          el('div',{},el('strong',{textContent:p.nombre}),el('div',{className:'chico',textContent:`${p.giro?'✅ Ya giró':'⏳ Falta'} · ${p.deseos?'con lista':'sin lista'}`,style:'margin:0'})),
+          el('a',{className:'btn',textContent:'Enviar',href:'https://wa.me/?text='+encodeURIComponent(msg),target:'_blank',rel:'noopener'}));
+      }),
+      el('p',{},el('button',{textContent:'Actualizar',style:'margin-top:16px',onclick:()=>panel(admin)})),
+      el('p',{className:'chico',textContent:'No abras los links de los demás: verías su resultado y les gastarías el giro.'})));
+  }catch(e){errorRed()}
+}
+
+// nieve y confeti
+const fx=document.getElementById('fx'),f=fx.getContext('2d');
+const nieve=Array.from({length:60},()=>({x:Math.random(),y:Math.random(),r:Math.random()*2+1,v:Math.random()*.0008+.0003}));
+let papel=[];
+function confeti(){papel=Array.from({length:160},()=>({x:Math.random(),y:-Math.random()*.6,v:.004+Math.random()*.006,c:['#d9b565','#c8303f','#f6efdf','#3aa57e'][Math.random()*4|0],g:Math.random()*7}))}
+(function anim(){
+  const W=fx.width=innerWidth,H=fx.height=innerHeight;
+  f.fillStyle='#ffffff88';nieve.forEach(n=>{n.y=(n.y+n.v)%1;f.beginPath();f.arc(n.x*W,n.y*H,n.r,0,7);f.fill()});
+  papel.forEach(p=>{p.y+=p.v;p.g+=.1;f.fillStyle=p.c;f.fillRect(p.x*W+Math.sin(p.g)*12,p.y*H,8,12*Math.abs(Math.cos(p.g))+2)});
+  papel=papel.filter(p=>p.y<1.1);
+  requestAnimationFrame(anim);
+})();
+
+q.get('admin')?panel(q.get('admin')):inicio();
+</script>
+</body>
+</html>
